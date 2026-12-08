@@ -11,9 +11,13 @@ Only the runs behind the committed benchmark results are published, scrubbed of 
 checkout path and email addresses exactly like benchmark/traces (benchmark/export_traces.py).
 Nothing here runs an agent: the site is static and needs no API key.
 
-    uv run python site/build_site.py
+    uv run python site/build_site.py [--repo-url URL] [--credit "Name"]
+
+--repo-url and --credit fill the landing page's GitHub links and footer, so each account's site
+(anirudhkumar0904, madhumi2607) points at its own repo.
 """
 
+import argparse
 import json
 import os
 import shutil
@@ -50,8 +54,13 @@ def write_json(path: Path, data: object) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Build the static project site into site/_build.")
+    parser.add_argument("--repo-url", default="https://github.com/anirudhkumar0904/ai-dependency-upgrade-agent")
+    parser.add_argument("--credit", default="Anirudh Kumar", help="name in the footer's 'Built by'; empty for none")
+    args = parser.parse_args()
     shutil.rmtree(OUT, ignore_errors=True)
-    OUT.mkdir(parents=True)
+    # On Windows/OneDrive an emptied folder can linger for a moment; an empty leftover is harmless.
+    OUT.mkdir(parents=True, exist_ok=True)
 
     # 1. The dashboard, built in static mode with relative asset paths.
     npm = "npm.cmd" if os.name == "nt" else "npm"
@@ -67,7 +76,10 @@ def main() -> None:
         write_json(OUT / "dashboard" / "data" / "runs" / f"{run_id}.json", run_detail(RUNS / run_id))
 
     # 3. The landing page and its media.
-    shutil.copy(SITE / "index.html", OUT / "index.html")
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    page = page.replace("{{REPO_URL}}", args.repo_url.rstrip("/"))
+    page = page.replace("{{CREDIT}}", f"Built by {args.credit}. " if args.credit else "")
+    (OUT / "index.html").write_text(page, encoding="utf-8")
     for name in ("demo.mp4", "multi-agent-review-1.png", "multi-agent-reviewer-steps.png"):
         shutil.copy(ROOT / "docs" / "demo" / name, OUT / name)
     (OUT / ".nojekyll").write_text("", encoding="utf-8")  # serve files as-is
